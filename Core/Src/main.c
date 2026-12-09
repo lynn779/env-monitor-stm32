@@ -25,6 +25,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include "oled.h"
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -92,6 +94,17 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 
+if (OLED_Init() != HAL_OK) {
+    /* 屏幕没应答：PC13 快闪，提示去查接线 */
+    while (1) {
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+        HAL_Delay(100);
+    }
+}
+OLED_ShowString(0, 0, "env_monitor");
+OLED_ShowString(0, 2, "OLED driver v1");
+OLED_ShowString(0, 4, "cnt:");
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -99,8 +112,15 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-
+		
     /* USER CODE BEGIN 3 */
+		
+				static int32_t cnt = 0;
+		OLED_ShowNum(32, 4, cnt++, 6);   /* 从第 32 列开始、占 6 个字符宽、右对齐 */
+		OLED_Refresh();                  /* 真正发到屏幕 */
+		HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);  /* 心跳灯：慢闪 = 程序在跑 */
+		HAL_Delay(500);
+		
   }
   /* USER CODE END 3 */
 }
