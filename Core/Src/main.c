@@ -18,6 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "adc.h"
+#include "dma.h"
 #include "i2c.h"
 #include "tim.h"
 #include "usart.h"
@@ -25,11 +27,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
 #include "oled.h"
 #include "fan.h"
 #include "encoder.h"
-
+#include "sensor_adc.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -93,10 +94,12 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_I2C2_Init();
   MX_USART1_UART_Init();
   MX_TIM3_Init();
   MX_TIM4_Init();
+  MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
   if (OLED_Init() != HAL_OK) {
     /* 屏幕没应答：PC13 快闪，提示去查接线 */
@@ -110,9 +113,17 @@ int main(void)
   Encoder_Init();                 /* 启动 TIM4 编码器计数 */
 
   OLED_Clear();
-  OLED_ShowString(0, 0, "ENCODER TEST");
-  OLED_ShowString(0, 2, "pos:");
-  OLED_ShowString(0, 4, "key:");
+  if (SensorADC_Init() != HAL_OK) {
+    OLED_ShowString(0, 0, "ADC INIT FAIL");   /* ADC 没起来就停在这里给提示 */
+    OLED_Refresh();
+    while (1) {
+    }
+  }
+
+  OLED_ShowString(0, 0, "ADC TEST");
+  OLED_ShowString(0, 2, "raw:");
+  OLED_ShowString(0, 4, "light:");
+  OLED_ShowString(0, 6, "chip:");
   /* USER CODE END 2 */
 
 
@@ -123,29 +134,30 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    static int32_t key_cnt  = 0;
-    static int32_t last_pos = -1;   /* 上次显示的值，初值故意和真实值不同，保证第一次会刷新 */
-    static int32_t last_key = -1;
-    int32_t pos;
+    static uint32_t last_ms = 0;
+    uint16_t raw;
+    int16_t t10;
 
-    if (Encoder_KeyPressed())
-      key_cnt++;
+    /* 每 200ms 刷一次屏：ADC 一直在后台转，数字变化很快，刷太勤字会闪、I2C 也占时间 */
+    if (HAL_GetTick() - last_ms >= 200) {
+      last_ms = HAL_GetTick();
 
-    pos = Encoder_GetPos();
+      raw = SensorADC_GetLightRaw();
+      t10 = SensorADC_GetChipTemp10();
 
-    /* 只在数字变了才刷屏：整屏刷新要发 1024 字节，I2C 上要花几十毫秒，
-       每圈都刷会让循环变慢，快速按一下按键可能就漏掉了 */
-    if (pos != last_pos || key_cnt != last_key) {
-      last_pos = pos;
-      last_key = key_cnt;
-      OLED_ShowNum(40, 2, pos, 6);
-      OLED_ShowNum(40, 4, key_cnt, 6);
+      OLED_ShowNum(48, 2, raw, 5);
+      OLED_ShowNum(48, 4, SensorADC_GetLightPercent(), 5);
+      OLED_ShowChar(88, 4, '%');
+      OLED_ShowNum(48, 6, t10 / 10, 3);         /* 整数部分，如 31 */
+      OLED_ShowChar(72, 6, '.');
+      OLED_ShowNum(80, 6, t10 % 10, 1);         /* 小数一位，如 2 */
+      OLED_ShowChar(88, 6, 'C');
       OLED_Refresh();
     }
-
-    HAL_Delay(10);
   }
   /* USER CODE END 3 */
+
+
 }
 
 /**
@@ -156,6 +168,7 @@ void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+  RCC_PeriphCLKInitTypeDef PeriphClkInit = {0};
 
   /** Initializes the RCC Oscillators according to the specified parameters
   * in the RCC_OscInitTypeDef structure.
@@ -182,6 +195,12 @@ void SystemClock_Config(void)
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
 
   if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  PeriphClkInit.PeriphClockSelection = RCC_PERIPHCLK_ADC;
+  PeriphClkInit.AdcClockSelection = RCC_ADCPCLK2_DIV6;
+  if (HAL_RCCEx_PeriphCLKConfig(&PeriphClkInit) != HAL_OK)
   {
     Error_Handler();
   }
