@@ -25,7 +25,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "oled.h"
+#include "sensor_adc.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -224,10 +225,25 @@ void StartSensorTask(void *argument)
 void StartDisplayTask(void *argument)
 {
   /* USER CODE BEGIN StartDisplayTask */
+  uint16_t raw;
+  int16_t t10;
+
   /* Infinite loop */
-  for(;;)
+  for (;;)
   {
-    osDelay(1);
+    raw = SensorADC_GetLightRaw();
+    t10 = SensorADC_GetChipTemp10();
+
+    OLED_ShowNum(48, 2, raw, 5);
+    OLED_ShowNum(48, 4, SensorADC_GetLightPercent(), 5);
+    OLED_ShowChar(88, 4, '%');
+    OLED_ShowNum(48, 6, t10 / 10, 3);         /* 整数部分，如 31 */
+    OLED_ShowChar(72, 6, '.');
+    OLED_ShowNum(80, 6, t10 % 10, 1);         /* 小数一位，如 2 */
+    OLED_ShowChar(88, 6, 'C');
+    OLED_Refresh();
+
+    osDelay(200);   /* 睡 200ms，这段时间 CPU 让给别的任务 */
   }
   /* USER CODE END StartDisplayTask */
 }

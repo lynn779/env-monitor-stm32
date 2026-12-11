@@ -146,26 +146,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    static uint32_t last_ms = 0;
-    uint16_t raw;
-    int16_t t10;
-
-    /* 每 200ms 刷一次屏：ADC 一直在后台转，数字变化很快，刷太勤字会闪、I2C 也占时间 */
-    if (HAL_GetTick() - last_ms >= 200) {
-      last_ms = HAL_GetTick();
-
-      raw = SensorADC_GetLightRaw();
-      t10 = SensorADC_GetChipTemp10();
-
-      OLED_ShowNum(48, 2, raw, 5);
-      OLED_ShowNum(48, 4, SensorADC_GetLightPercent(), 5);
-      OLED_ShowChar(88, 4, '%');
-      OLED_ShowNum(48, 6, t10 / 10, 3);         /* 整数部分，如 31 */
-      OLED_ShowChar(72, 6, '.');
-      OLED_ShowNum(80, 6, t10 % 10, 1);         /* 小数一位，如 2 */
-      OLED_ShowChar(88, 6, 'C');
-      OLED_Refresh();
-    }
+    /* 调度器启动后这里不会执行，刷屏已搬到 freertos.c 的 StartDisplayTask */
   }
   /* USER CODE END 3 */
 }
