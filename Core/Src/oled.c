@@ -1,45 +1,23 @@
-/**
- * oled.c  SSD1306 128x64 OLED 驱动（I2C2，HAL 库）
- *
- * 思路：
- *   1. 单片机 RAM 里开一个 8x128 = 1024 字节的“缓冲区” g_buf，和屏幕上的点一一对应。
- *   2. 画字符只改 g_buf，不碰 I2C，很快。
- *   3. OLED_Refresh 一次性把 1024 字节通过 I2C 发给屏幕。
- *
- * SSD1306 的 I2C 规矩：每次传输 = 设备地址 + 1 个控制字节 + 若干数据。
- *   控制字节 0x00：后面跟的全是“命令”（比如开屏、设对比度）
- *   控制字节 0x40：后面跟的全是“显示数据”（每字节 = 一列 8 个点）
- * HAL_I2C_Mem_Write 的“内存地址”参数正好用来发这个控制字节。
- */
+/* SSD1306, horizontal addressing. Only the display task owns this buffer. */
 #include "oled.h"
 #include "oled_font.h"
-#include "i2c.h"          /* 里面声明了 CubeMX 生成的 hi2c2 */
+#include "env_bus.h"
+#include <string.h>
 
-/* 7 位地址 0x3C，HAL 要求左移 1 位传进去 = 0x78。
- * 模块背面若把电阻焊在 0x7A 档，就改成 0x7A。 */
-#define OLED_ADDR        0x78
-#define OLED_CTRL_CMD    0x00
-#define OLED_CTRL_DATA   0x40
-#define OLED_TIMEOUT_MS  100
+static uint8_t g_buf[8][128];
+static uint8_t first[8], end_col[8], address;
+static uint16_t payload;
 
-static uint8_t g_buf[8][128];   /* g_buf[page][x]：第 page 页第 x 列的 8 个点 */
-
-/* 发一串命令 */
-static HAL_StatusTypeDef oled_cmds(const uint8_t *cmds, uint16_t n)
+static void invalidate(void)
 {
-    return HAL_I2C_Mem_Write(&hi2c2, OLED_ADDR, OLED_CTRL_CMD,
-                             I2C_MEMADD_SIZE_8BIT, (uint8_t *)cmds, n, OLED_TIMEOUT_MS);
+    for (unsigned p = 0; p < 8; ++p) {
+        first[p] = 0;
+        end_col[p] = 128;
+    }
 }
 
 HAL_StatusTypeDef OLED_Init(void)
 {
-    /* SSD1306 上电后要等电压稳定再发命令 */
-    HAL_Delay(100);
-
-    /* 先问一声“0x78 在吗”，屏幕不应答就直接返回错误，方便查接线 */
-    if (HAL_I2C_IsDeviceReady(&hi2c2, OLED_ADDR, 3, OLED_TIMEOUT_MS) != HAL_OK)
-        return HAL_ERROR;
-
     static const uint8_t init_cmds[] = {
         0xAE,       /* 关显示，配置期间不乱闪 */
         0xD5, 0x80, /* 内部时钟分频/振荡频率，用推荐值 */
@@ -47,7 +25,7 @@ HAL_StatusTypeDef OLED_Init(void)
         0xD3, 0x00, /* 垂直偏移 0 */
         0x40,       /* 显示起始行 = 0 */
         0x8D, 0x14, /* 打开内部电荷泵：模块只给 3.3V，屏幕需要的高压靠它升出来，不开屏幕不亮 */
-        0x20, 0x00, /* 水平寻址模式：写满一页自动跳下一页，Refresh 才能一口气写 1024 字节 */
+        0x20, 0x00, /* 水平寻址，刷新时指定单页窗口 */
         0xA1,       /* 列左右翻转（配合模块的排线方向，字才是正的） */
         0xC8,       /* 行上下翻转（同上） */
         0xDA, 0x12, /* COM 引脚配置，128x64 用 0x12 */
@@ -58,31 +36,43 @@ HAL_StatusTypeDef OLED_Init(void)
         0xA6,       /* 正常显示：1 = 亮（0xA7 = 反色） */
         0xAF        /* 开显示 */
     };
-    if (oled_cmds(init_cmds, sizeof(init_cmds)) != HAL_OK)
-        return HAL_ERROR;
+    invalidate();
+    address = 0x3c;
+    if (Bus_Oled(address, init_cmds, sizeof init_cmds, NULL, 0)) return HAL_OK;
+    address = 0x3d;
+    return Bus_Oled(address, init_cmds, sizeof init_cmds, NULL, 0) ? HAL_OK : HAL_ERROR;
+}
 
-    OLED_Clear();
-    return OLED_Refresh();
+uint8_t OLED_Address(void)
+{
+    return address;
+}
+
+uint16_t OLED_Payload(void)
+{
+    return payload;
 }
 
 void OLED_Clear(void)
 {
-    for (uint8_t p = 0; p < 8; p++)
-        for (uint8_t x = 0; x < 128; x++)
-            g_buf[p][x] = 0x00;
+    memset(g_buf, 0, sizeof g_buf);
+    invalidate();
 }
 
 HAL_StatusTypeDef OLED_Refresh(void)
 {
-    /* 写入窗口设成整屏：列 0~127，页 0~7，写指针回到左上角 */
-    static const uint8_t win[] = { 0x21, 0x00, 0x7F, 0x22, 0x00, 0x07 };
-    if (oled_cmds(win, sizeof(win)) != HAL_OK)
-        return HAL_ERROR;
-
-    /* 1024 字节一次发完。100kHz 下约 1024x9 位 / 100000 ≈ 92ms（估算）。
-     * 二维数组在内存里是连续的，所以 &g_buf[0][0] 起的 1024 字节就是整屏。 */
-    return HAL_I2C_Mem_Write(&hi2c2, OLED_ADDR, OLED_CTRL_DATA, I2C_MEMADD_SIZE_8BIT,
-                             &g_buf[0][0], sizeof(g_buf), 1000);
+    payload = 0;
+    for (uint8_t p = 0; p < 8; ++p) {
+        if (first[p] >= end_col[p]) continue;
+        uint8_t win[] = {0x21, first[p], (uint8_t)(end_col[p] - 1), 0x22, p, p};
+        uint8_t width = end_col[p] - first[p];
+        if (!Bus_Oled(address, win, sizeof win, &g_buf[p][first[p]], width))
+            return HAL_ERROR;
+        payload += width;
+        first[p] = 128;
+        end_col[p] = 0;
+    }
+    return HAL_OK;
 }
 
 void OLED_ShowChar(uint8_t x, uint8_t page, char c)
@@ -93,8 +83,10 @@ void OLED_ShowChar(uint8_t x, uint8_t page, char c)
         c = '?';
 
     const uint8_t *glyph = OLED_FONT8x8[c - 0x20];
-    for (uint8_t i = 0; i < 8; i++)
-        g_buf[page][x + i] = glyph[i];
+    if (!memcmp(&g_buf[page][x], glyph, 8)) return;
+    memcpy(&g_buf[page][x], glyph, 8);
+    if (x < first[page]) first[page] = x;
+    if (x + 8 > end_col[page]) end_col[page] = x + 8;
 }
 
 void OLED_ShowString(uint8_t x, uint8_t page, const char *s)

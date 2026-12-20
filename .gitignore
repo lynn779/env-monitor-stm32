@@ -1,3 +1,41 @@
-MDK-ARM/*/
+# Local notes, private repositories and bench captures
+/Learning/
+/CodexLocal/
+
+# Keil output and user-specific debugger settings
+/MDK-ARM/*/
 *.uvguix.*
+*.uvoptx
+*.uvopt
+*.uvgui.*
+*.scvd
 *.lst
+*.axf
+*.elf
+*.hex
+*.bin
+*.map
+*.o
+*.obj
+*.crf
+*.d
+*.dep
+*.exe
+*.build_log.htm
+
+# Local test output, editor state and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+__pycache__/
+*.pyc
+/.vscode/
+/.idea/
+/.vs/
+.DS_Store
+Thumbs.db
+/capture.csv
+/bench-*.raw
+/bench-*.times.csv

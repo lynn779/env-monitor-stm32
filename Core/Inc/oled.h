@@ -14,7 +14,9 @@
 
 HAL_StatusTypeDef OLED_Init(void);   /* 初始化屏幕；返回 HAL_OK 表示屏幕应答了 */
 void OLED_Clear(void);               /* 清空缓冲区（要 Refresh 后屏幕才变黑） */
-HAL_StatusTypeDef OLED_Refresh(void);/* 把整个缓冲区 1024 字节发给屏幕 */
+HAL_StatusTypeDef OLED_Refresh(void);
+uint8_t OLED_Address(void);
+uint16_t OLED_Payload(void);
 void OLED_ShowChar(uint8_t x, uint8_t page, char c);
 void OLED_ShowString(uint8_t x, uint8_t page, const char *s);
 void OLED_ShowNum(uint8_t x, uint8_t page, int32_t num, uint8_t width);

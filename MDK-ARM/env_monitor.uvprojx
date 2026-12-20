@@ -395,6 +395,31 @@
           <GroupName>Application/User/Core</GroupName>
           <Files>
             <File>
+              <FileName>env_logic.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/env_logic.c</FilePath>
+            </File>
+            <File>
+              <FileName>env_state.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/env_state.c</FilePath>
+            </File>
+            <File>
+              <FileName>env_bus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/env_bus.c</FilePath>
+            </File>
+            <File>
+              <FileName>env_sensors.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/env_sensors.c</FilePath>
+            </File>
+            <File>
+              <FileName>env_report.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/env_report.c</FilePath>
+            </File>
+            <File>
               <FileName>oled.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Core\Src\oled.c</FilePath>

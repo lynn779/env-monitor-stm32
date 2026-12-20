@@ -28,10 +28,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "oled.h"
 #include "fan.h"
-#include "encoder.h"
-#include "sensor_adc.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -103,33 +100,11 @@ int main(void)
   MX_TIM4_Init();
   MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
-  if (OLED_Init() != HAL_OK) {
-    /* 屏幕没应答：PC13 快闪，提示去查接线 */
-    while (1) {
-      HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-      HAL_Delay(100);
-    }
-  }
-
-  Fan_Init();                     /* 定方向、启动 PWM，转速从 0 开始 */
-  Encoder_Init();                 /* 启动 TIM4 编码器计数 */
-
-  OLED_Clear();
-  if (SensorADC_Init() != HAL_OK) {
-    OLED_ShowString(0, 0, "ADC INIT FAIL");   /* ADC 没起来就停在这里给提示 */
-    OLED_Refresh();
-    while (1) {
-    }
-  }
-
-  OLED_ShowString(0, 0, "ADC TEST");
-  OLED_ShowString(0, 2, "raw:");
-  OLED_ShowString(0, 4, "light:");
-  OLED_ShowString(0, 6, "chip:");
+  /* Peripheral drivers start in their owner tasks. ADC DMA stays off. */
   /* USER CODE END 2 */
 
   /* Init scheduler */
-  osKernelInitialize();
+  if (osKernelInitialize() != osOK) Error_Handler();
 
   /* Call init function for freertos objects (in cmsis_os2.c) */
   MX_FREERTOS_Init();
@@ -146,7 +121,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* 调度器启动后这里不会执行，刷屏已搬到 freertos.c 的 StartDisplayTask */
+    Error_Handler();
   }
   /* USER CODE END 3 */
 }
@@ -231,6 +206,7 @@ void Error_Handler(void)
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
+  Fan_EmergencyOff();
   while (1)
   {
   }

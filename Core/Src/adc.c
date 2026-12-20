@@ -32,7 +32,9 @@ void MX_ADC1_Init(void)
 {
 
   /* USER CODE BEGIN ADC1_Init 0 */
-
+  /* Retain the CubeMX configuration for the legacy ADC driver only.
+     The I2C demo must boot independently of ADC calibration and setup. */
+#if defined(ENABLE_LEGACY_ADC_INIT)
   /* USER CODE END ADC1_Init 0 */
 
   ADC_ChannelConfTypeDef sConfig = {0};
@@ -74,7 +76,7 @@ void MX_ADC1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN ADC1_Init 2 */
-
+#endif
   /* USER CODE END ADC1_Init 2 */
 
 }
